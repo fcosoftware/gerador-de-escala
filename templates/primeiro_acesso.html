@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block titulo %}Primeiro acesso · Gerador de Escala de Folga{% endblock %}
+{% block conteudo %}
+  <section class="auth">
+    <h2>Primeiro acesso</h2>
+    <p class="dica">Crie a conta do administrador. Depois ele cadastra os demais usuários em “Usuários”.</p>
+    {% include '_mensagens.html' %}
+    <form class="form" method="post" action="/primeiro-acesso">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Nome<input name="nome" value="{{ f.nome or '' }}" autocomplete="name" required maxlength="120" autofocus></label>
+      <label>CPF ou CNPJ (usado para entrar)<input name="documento" value="{{ f.documento or '' }}" autocomplete="username" required maxlength="20"></label>
+      <label>E-mail de recuperação de senha<input type="email" name="email" value="{{ f.email or '' }}" autocomplete="email" required maxlength="254"></label>
+      {% include '_campos_senha.html' %}
+      <button class="primary" type="submit">Criar administrador</button>
+    </form>
+  </section>
+{% endblock %}

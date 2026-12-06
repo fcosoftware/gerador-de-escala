@@ -1,0 +1,3 @@
+{% if ok %}<div class="msg ok" role="status">{{ ok }}</div>{% endif %}
+{% if aviso %}<div class="msg warn" role="status">{{ aviso }}</div>{% endif %}
+{% if erros %}<div class="msg bad" role="alert">{% for e in erros %}{{ e }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}

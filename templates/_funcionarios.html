@@ -1,0 +1,22 @@
+{% for r in emps %}<tr>
+    <td data-l="Matrícula"><input class="m" data-i="{{ r.i }}" data-k="mat" value="{{ r.mat }}" aria-label="Matrícula"></td>
+    <td data-l="Nome"><input data-i="{{ r.i }}" data-k="nome" value="{{ r.nome }}" aria-label="Nome"><div class="fer"><span>Férias</span><input type="date" data-i="{{ r.i }}" data-k="fi" value="{{ r.fi }}" aria-label="Início das férias"> – <input type="date" data-i="{{ r.i }}" data-k="ff" value="{{ r.ff }}" aria-label="Fim das férias"><button type="button" data-ferx="{{ r.i }}" title="Limpar férias" aria-label="Limpar férias">✕</button></div></td>
+    <td data-l="Entrada"><select class="t" data-i="{{ r.i }}" data-k="ent" aria-label="Entrada">{% for h, sel in r.ent_opts %}<option{% if sel %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></td>
+    <td data-l="Intervalo"><select class="iv" data-i="{{ r.i }}" data-k="int" aria-label="Intervalo">{% for v, sel in r.int_opts %}<option{% if sel %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></td>
+    <td data-l="Saída"><input class="t" data-i="{{ r.i }}" data-k="sai" value="{{ r.sai }}" aria-label="Saída"></td>
+    <td data-l="Jornada por dia" data-j="{{ r.i }}" title="{{ r.jornada.dica }}"><b>{{ r.jornada.txt }}</b>{% if r.jornada.esp %}<br><span class="{{ 'falta' if r.jornada.ok is sameas false else 'sub' }}">saída {{ r.jornada.esp }}</span>{% endif %}</td>
+    <td data-l="Escala"><select data-i="{{ r.i }}" data-k="escala" aria-label="Escala">
+      <option value="1"{% if r.escala == 1 %} selected{% endif %}>6 por 1</option><option value="2"{% if r.escala == 2 %} selected{% endif %}>5 por 2</option></select></td>
+    <td data-l="Domingo"><select data-i="{{ r.i }}" data-k="domingo" aria-label="Domingo"{% if r.dom_disabled %} disabled{% endif %}>
+      <option value="folga"{% if r.dom_folga %} selected{% endif %}>Folga todos</option>
+      <option value="trabalha"{% if r.dom_trab %} selected{% endif %}>Trabalha</option></select></td>
+    <td data-l="Mulher" style="text-align:center"><input type="checkbox" data-i="{{ r.i }}" data-k="mulher"{% if r.mulher %} checked{% endif %} aria-label="Mulher: rodízio 1 por 1"></td>
+    <td data-l="Rodízio de domingo"><select data-i="{{ r.i }}" data-k="rod" aria-label="Rodízio de domingo"{% if r.rod_disabled %} disabled{% endif %}>
+      <option value="3"{% if not r.rod2 %} selected{% endif %}>2 por 1</option>
+      <option value="2"{% if r.rod2 %} selected{% endif %}>1 por 1</option></select></td>
+    <td data-l="Folga fixa"><select data-i="{{ r.i }}" data-k="fixa" aria-label="Folga fixa"><option value="">—</option>{% for v, t, sel in r.fixa_opts %}<option value="{{ v }}"{% if sel %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></td>
+    <td data-l="Folga extra"><select data-i="{{ r.i }}" data-k="extra" aria-label="Folga extra"{% if r.extra_disabled %} disabled{% endif %}><option value="">—</option>{% for v, t, sel in r.extra_opts %}<option value="{{ v }}"{% if sel %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></td>
+    <td data-l="Trabalhou último dom." style="text-align:center"><input type="checkbox" data-i="{{ r.i }}" data-k="ult"{% if r.ult %} checked{% endif %} title="{{ r.ult_title }}" aria-label="Trabalhou o último domingo"></td>
+    <td data-l="Linha em branco depois" style="text-align:center"><input type="checkbox" data-i="{{ r.i }}" data-k="sep"{% if r.sep %} checked{% endif %} aria-label="Linha em branco depois"></td>
+    <td><button type="button" data-del="{{ r.i }}" aria-label="Remover">✕</button></td></tr>
+{% endfor %}

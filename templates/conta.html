@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block titulo %}Minha conta · Gerador de Escala de Folga{% endblock %}
+{% block conteudo %}
+  <section>
+    <h2>Minha conta</h2>
+    {% include '_mensagens.html' %}
+    <p class="sub">{{ usuario.nome }} · {{ usuario.tipo }} {{ usuario.documento_fmt }} · {{ usuario.papel_txt }}<br>E-mail de recuperação: <b>{{ usuario.email }}</b></p>
+  </section>
+  <section class="auth">
+    <h2>Trocar senha</h2>
+    <form class="form" method="post" action="/conta">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="acao" value="senha">
+      <input type="text" name="usuario" value="{{ usuario.documento }}" autocomplete="username" hidden>
+      <label>Senha atual<input type="password" name="atual" autocomplete="current-password" required maxlength="128"></label>
+      {% with rotulo_senha='Nova senha' %}{% include '_campos_senha.html' %}{% endwith %}
+      <button class="primary" type="submit">Trocar senha</button>
+      <p class="dica">Ao trocar a senha, a conta é encerrada nos outros computadores.</p>
+    </form>
+  </section>
+  <section class="auth">
+    <h2>E-mail de recuperação</h2>
+    <form class="form" method="post" action="/conta">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="acao" value="email">
+      <label>Novo e-mail<input type="email" name="email" value="{{ usuario.email }}" autocomplete="email" required maxlength="254"></label>
+      <label>Senha atual<input type="password" name="atual" autocomplete="current-password" required maxlength="128"></label>
+      <button type="submit">Salvar e-mail</button>
+    </form>
+  </section>
+{% endblock %}

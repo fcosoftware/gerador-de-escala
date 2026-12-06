@@ -1,0 +1,2 @@
+{% for l in hist.linhas %}{% if l.vazio %}<tr><td>{{ l.nome }}</td><td colspan="5" class="sub">{{ l.vazio }}</td></tr>{% else %}<tr><td>{{ l.nome }}</td><td>{{ l.data }}</td><td><span class="{{ 'tf' if l.sf else 'tw' }}">{{ 'Folgou' if l.sf else 'Trabalhou' }}</span>{% if l.manual %} <small>(marcado à mão)</small>{% endif %}</td><td>{{ l.w }}</td><td>{{ l.run }}</td><td class="dias">{{ l.dias }}</td></tr>{% endif %}
+{% endfor %}

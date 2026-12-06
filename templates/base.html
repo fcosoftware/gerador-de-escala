@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="same-origin">
+<title>{% block titulo %}Gerador de Escala de Folga{% endblock %}</title>
+<link rel="icon" href="/static/img/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/css/estilo.css">
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="brand"><img class="brand-logo" src="/static/img/logo.png" alt="Logo fcosoftware"><div><p class="eyebrow">GESTÃO DE EQUIPE</p><h1>Gerador de Escala de Folga</h1><p class="sub">{% block subtitulo %}Organize jornadas, domingos e folgas em um só lugar.{% endblock %}</p></div></div>
+    {% if usuario %}{% include '_menu.html' %}{% endif %}
+  </header>
+{% block conteudo %}{% endblock %}
+</main>
+</body>
+</html>

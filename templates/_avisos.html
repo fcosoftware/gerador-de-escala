@@ -1,0 +1,1 @@
+{% for x in avisos.msgs %}<div class="msg warn">{{ x }}</div>{% endfor %}{% if avisos.bad %}<div class="msg bad">{% for x in avisos.bad %}{{ x }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}

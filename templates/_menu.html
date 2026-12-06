@@ -1,0 +1,8 @@
+<nav class="menu" aria-label="Conta">
+      <span class="papel">{{ usuario.nome }} · {{ usuario.papel_txt }}</span>
+      {% if usuario.teste %}<span class="tag warn" title="Conta de teste, com limites definidos pelo administrador">Teste{% if usuario.expira_fmt %} · até {{ usuario.expira_fmt }}{% endif %}{% if usuario.downloads_restantes is not none %} · <span id="t-escalas">{{ usuario.downloads_restantes }}</span> escala(s) para baixar{% endif %}{% if usuario.acessos_restantes is not none %} · {{ usuario.acessos_restantes }} acesso(s) restante(s){% endif %}</span>{% endif %}
+      <a href="/">Escala</a>
+      {% if usuario.papel == 'admin' %}<a href="/usuarios">Usuários</a>{% endif %}
+      <a href="/conta">Minha conta</a>
+      <form method="post" action="/sair"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Sair</button></form>
+    </nav>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gerador de Escala de Folga</title>
+<link rel="icon" href="/static/img/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/css/estilo.css">
+<meta name="referrer" content="same-origin">
+<meta name="csrf" content="{{ csrf }}">
+</head>
+<body data-papel="{{ usuario.papel }}">
+<main>
+  <header class="hero">
+    <div class="brand"><img class="brand-logo" src="/static/img/logo.png" alt="Logo fcosoftware"><div><p class="eyebrow">GESTÃO DE EQUIPE</p><h1>Gerador de Escala de Folga</h1><p class="sub">Organize jornadas, domingos e folgas em um só lugar.</p></div></div>
+    {% include '_menu.html' %}
+  </header>
+
+  <section>
+    <h2>Parâmetros</h2>
+    <div class="params">
+      <label>Setor<input id="setor" value="DEPOSITO" size="14"></label>
+      <label>Mês<select id="mes"></select></label>
+      <label>Ano<input id="ano" type="number" min="2020" max="2100" style="width:84px"></label>
+      <label>Início da semana<select id="semana"><option value="1">Segunda (seg a dom)</option><option value="0">Domingo (dom a sáb)</option></select></label>
+      <label>Horas semanais<select id="horas"><option>44</option><option>42</option><option>40</option></select></label>
+      <label>Intervalo (geral)<select id="intgeral"><option>01:10</option><option selected>01:30</option><option>01:50</option></select></label>
+      <label>Escala para todos
+        <select id="todos"><option value="">—</option><option value="1">6 por 1</option><option value="2">5 por 2</option></select></label>
+      <label>Rodízio de domingo para todos
+        <select id="todosrod"><option value="">—</option><option value="3">2 por 1</option><option value="2">1 por 1</option></select></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Funcionários</h2>
+    <div class="scroll">
+      <table class="emp">
+        <thead><tr><th>Matrícula</th><th title="O período de férias aparece como FÉ na escala e na planilha">Nome e férias (de – até)</th><th>Entrada</th><th>Intervalo</th><th>Saída</th><th title="Horas por dia para fechar as horas semanais">Jornada/dia</th><th>Escala</th><th>Domingo</th><th>Mulher</th><th title="Rodízio de domingo">Rodízio</th><th title="Folga fixa">Fixa</th><th title="Folga extra">Extra</th><th title="Trabalhou o último domingo do mês anterior">Últ. dom.</th><th title="Linha em branco depois">Linha após</th><th></th></tr></thead>
+        <tbody id="emps"></tbody>
+      </table>
+    </div>
+    <p class="sub" style="margin-top:8px">Jornada/dia = horas semanais ÷ dias trabalhados (6 por 1 = 6 dias, 5 por 2 = 5 dias). Abaixo da jornada aparece a saída calculada pela entrada (entrada + jornada + intervalo); fica em amarelo se a Saída digitada for diferente.</p>
+    <div class="actions">
+      <button id="add" type="button">+ Funcionário</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Etapas</h2>
+    <div class="steps">
+      <label>Aplicar a<select id="alvo"></select></label>
+      <button id="p1" type="button">1 · Distribuir domingos</button>
+      <button id="p2" type="button">2 · Definir folgas fixas</button>
+      <button id="p3" type="button">3 · Definir folgas extras</button>
+      <button id="pall" type="button" class="primary">Gerar tudo</button>
+      <button id="antcomb" type="button" title="Volta para a combinação anterior">◀</button><span id="comb" class="sub" style="align-self:center">Combinação 1</span><button id="outra" type="button" title="Gera outra escala válida e equilibrada">Outra combinação ▶</button>
+      <button id="limpar" type="button">Limpar</button>
+      <label>Próximos meses<select id="nmeses"><option>1</option><option>2</option><option selected>3</option><option>6</option><option>12</option></select></label>
+      <button id="seguintes" type="button" title="Continua a escala deste mês nos meses seguintes: mesmas folgas fixas e extras, rodízio de domingo de onde parou">Gerar próximos meses</button>
+      <button id="baixar" type="button" disabled>Baixar planilha (.xlsx)</button>
+      <span id="status" role="status" class="sub" style="align-self:center"></span>
+    </div>
+    <p class="sub" style="margin-top:8px">Escolha “Todos” ou um colaborador e rode as etapas na ordem. Também dá para escolher a folga fixa e a extra de cada pessoa na tabela acima.</p>
+  </section>
+
+  <section>
+    <h2>Escala</h2>
+    <p class="legend"><span><i style="background:var(--off)"></i>Domingo</span><span><i style="background:var(--c-fixa)"></i>Folga fixa (F)</span><span><i style="background:var(--c-extra)"></i>Folga extra (FE)</span><span><i style="background:var(--c-man)"></i>Marcada à mão</span><span><i style="background:var(--c-fer)"></i>Férias (FÉ)</span><span>Clique em um dia para marcar ou tirar a folga.</span></p>
+    <div id="avisos"></div>
+    <div class="scroll" id="out"></div>
+  </section>
+
+  <section>
+    <h2 id="histtit">Mês anterior</h2>
+    <p class="sub" id="histsub" style="margin-bottom:8px"></p>
+    <div class="scroll"><table class="hist"><thead><tr><th>Colaborador</th><th>Último domingo</th><th>Situação</th><th title="Domingos seguidos trabalhados no fim do mês">Dom. seguidos</th><th title="Dias seguidos trabalhados no fim do mês">Dias seguidos</th><th>Folgas no mês anterior (dias)</th></tr></thead><tbody id="histb"></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>Como cada escala é montada</h2>
+    <ul class="rules">
+      <li><b>Etapa 1, domingos:</b> quem folga todos os domingos recebe todos. Quem trabalha domingo segue o rodízio escolhido: <b>2 por 1</b> trabalha 2 domingos e folga 1; <b>1 por 1</b> trabalha 1 e folga 1. Qualquer pessoa pode usar um ou outro, mas quem estiver marcada em “Mulher” fica sempre no 1 por 1. O app marca “Mulher” sozinho quando o primeiro nome parece feminino (lista de nomes comuns e terminação em A); se errar, corrija na caixa. Sem ninguém marcado em “Trabalhou último dom.”, o início do ciclo é escalonado entre as pessoas.</li>
+      <li><b>Trabalhou último dom.:</b> marque quem trabalhou o último domingo do mês anterior (no 2 por 1, o segundo domingo seguido). Essas pessoas folgam o 1º domingo e seguem o ciclo. Os demais que trabalham domingo começam o ciclo com a folga logo antes do 1º domingo. Quem folga todo domingo e é marcado passa a seguir o rodízio escolhido para ele.</li>
+      <li><b>Etapa 2, folga fixa:</b> um dia útil que se repete toda semana. A semana vai de segunda a domingo ou de domingo a sábado, conforme o parâmetro “Início da semana”, e as folgas de cada semana ficam dentro dela. Vale para 6 por 1 que trabalha domingo, para 5 por 2 que folga domingo (domingo + fixa) e para 5 por 2 que trabalha domingo (fixa + extra). 6 por 1 que folga domingo não precisa. O que você já escolheu na tabela é mantido; as etapas e o Gerar tudo só preenchem o que estiver em branco.</li>
+      <li><b>Etapa 3, folga extra:</b> segundo dia útil do 5 por 2 que trabalha domingo, escolhido para a escala ficar válida e o número de pessoas por dia equilibrado. A extra vale na semana cujo domingo é de trabalho (o domingo do fim na semana de segunda a domingo; o do início na semana de domingo a sábado). Na semana com domingo de folga não há extra, porque o domingo de folga ocupa o lugar dela. Assim o 5 por 2 que trabalha domingo fecha toda semana com 2 folgas. Exceção: com a fixa colada no domingo da semana (sábado, na semana de segunda a domingo; segunda, na de domingo a sábado), na semana com domingo de folga esse dia trabalha e a folga vai para a outra ponta da semana (segunda ou sábado, marcada como extra), para ninguém passar de 5 dias seguidos. Quem folga todo domingo não usa a extra. No 6 por 1 que trabalha domingo, o domingo de folga já é o extra e a etapa 3 não é necessária.</li>
+      <li><b>Limite de dias seguidos:</b> no 6 por 1 ninguém trabalha mais de 6 dias direto; no 5 por 2, mais de 5. O “Gerar tudo” escolhe a folga fixa e a extra respeitando esse limite e, se não houver combinação possível (ou se uma escolha manual quebrar a regra), mostra o aviso em vermelho acima da grade.</li>
+      <li><b>Combinações:</b> o “Gerar tudo” testa 200 combinações (ordem das pessoas, dia de folga fixa e extra, início do rodízio de domingo), descarta as que quebram alguma regra e fica com a que deixa o número de pessoas de folga por dia mais igual. “Outra combinação ▶” gera outra escala válida e equilibrada; “◀” volta para a anterior. O número da combinação fica salvo e todos veem a mesma escala. Fixa e extra escolhidas à mão na tabela são mantidas.</li>
+      <li><b>Base legal:</b> repouso semanal de 24h, preferencialmente no domingo (CLT art. 67; CF art. 7º, XV), dado até o 7º dia: nunca mais de 6 dias seguidos (OJ 410 do TST). No comércio, a folga cai no domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º, parágrafo único), daí o rodízio 2 por 1; para mulheres, revezamento quinzenal (CLT art. 386), daí o 1 por 1. O 5 por 2 com 44h (8h48 por dia) depende de acordo de compensação (CLT art. 59, §2º). No 6 por 1 que trabalha domingo, a semana do domingo de folga tem 2 folgas (domingo + fixa): sem a fixa, a pessoa passaria de 6 dias seguidos.</li>
+      <li><b>Virada de mês:</b> a escala continua do mês anterior. O app guarda o histórico de folgas de cada colaborador mês a mês e usa o do mês anterior (ou a escala salva desse mês). No primeiro mês, sem histórico, marque em “Trabalhou último dom.” quem trabalhou o último domingo. O quadro “Fim de (mês anterior)” abaixo da escala mostra quem trabalhou o último domingo e leva para o mês novo: a folga fixa e a extra de cada pessoa (enquanto continuarem válidas), o ponto do rodízio de domingo, os dias seguidos já trabalhados no fim do mês e as folgas da semana que atravessa os dois meses. Assim ninguém passa do limite de dias seguidos nem fica sem folga na semana da virada. Se você mudar o mês anterior depois, clique em “Gerar tudo” para o mês novo acompanhar. Férias e feriados não são considerados.</li>
+    </ul>
+  </section>
+
+</main>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>

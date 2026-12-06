@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% block titulo %}Usuários · Gerador de Escala de Folga{% endblock %}
+{% block conteudo %}
+  <section>
+    <h2>Cadastrar usuário</h2>
+    {% include '_mensagens.html' %}
+    <form class="form" method="post" action="/usuarios">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="linha">
+        <label>Nome<input name="nome" value="{{ f.nome or '' }}" required maxlength="120" autocomplete="off"></label>
+        <label>CPF ou CNPJ (usado para entrar)<input name="documento" value="{{ f.documento or '' }}" required maxlength="20" autocomplete="off"></label>
+      </div>
+      <div class="linha">
+        <label>E-mail de recuperação de senha<input type="email" name="email" value="{{ f.email or '' }}" required maxlength="254" autocomplete="off"></label>
+        <label>Papel<select name="papel">{% for k, t in papeis.items() %}<option value="{{ k }}"{% if (f.papel or 'consulta') == k %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+      </div>
+      <div class="linha">
+        {% with rotulo_senha='Senha inicial (opcional)', senha_opcional=true %}{% include '_campos_senha.html' %}{% endwith %}
+      </div>
+      <fieldset class="teste">
+        <legend><label><input type="checkbox" name="teste" value="1"{% if f.teste %} checked{% endif %}> Usuário de teste (com limites)</label></legend>
+        <div class="linha">
+          <label>Dias de teste<input type="number" name="dias" value="{{ f.dias or '' }}" min="1" max="365" placeholder="sem limite"></label>
+          <label>Quantos acessos (logins)<input type="number" name="max_acessos" value="{{ f.max_acessos or '' }}" min="1" max="1000" placeholder="sem limite"></label>
+          <label>Quantas escalas pode baixar<input type="number" name="max_downloads" value="{{ f.max_downloads or '' }}" min="1" max="1000" placeholder="sem limite"></label>
+        </div>
+        <p class="dica">Marque a caixa e preencha pelo menos um limite; campo vazio = sem limite. Os dias contam a partir do primeiro acesso. Usuário de teste não pode ser Administrador.</p>
+      </fieldset>
+      <p class="dica">Deixe a senha em branco para enviar ao e-mail um link (válido por 24 h) para a própria pessoa criar a senha. Papéis: Administrador (tudo, inclusive usuários), Editor (escala e folgas), Consulta (só ver e baixar a planilha).</p>
+      <div><button class="primary" type="submit">Cadastrar</button></div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Usuários</h2>
+    {% if not smtp %}<div class="msg warn">E-mail não configurado (SMTP): as mensagens são gravadas na pasta <b>dados/emails</b> do servidor.</div>{% endif %}
+    <div class="scroll"><table class="usuarios">
+      <thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>E-mail de recuperação</th><th>Papel</th><th>Ativo</th><th>Situação</th><th></th></tr></thead>
+      <tbody>
+      {% for u in lista %}<tr>
+        <td><form id="u{{ u.id }}" method="post" action="/usuarios/{{ u.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
+          <input type="text" name="nome" value="{{ u.nome }}" form="u{{ u.id }}" required maxlength="120" aria-label="Nome"></td>
+        <td style="white-space:nowrap">{{ u.tipo }} {{ u.documento_fmt }}</td>
+        <td><input type="email" name="email" value="{{ u.email }}" form="u{{ u.id }}" required maxlength="254" aria-label="E-mail"></td>
+        <td><select name="papel" form="u{{ u.id }}" aria-label="Papel">{% for k, t in papeis.items() %}<option value="{{ k }}"{% if u.papel == k %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></td>
+        <td style="text-align:center"><input type="checkbox" name="ativo" value="1" form="u{{ u.id }}"{% if u.ativo %} checked{% endif %} aria-label="Ativo"></td>
+        <td>{% if not u.ativo %}<span class="tag off">Desativado</span>{% elif u.teste and u.teste_situacao[1] == 'off' %}<span class="tag off">{{ u.teste_situacao[0] }}</span>{% elif u.bloqueado_ate > agora %}<span class="tag off">Bloqueado</span>{% elif u.sem_senha %}<span class="tag warn">Aguardando senha</span>{% else %}<span class="tag on">Ativo</span>{% endif %}</td>
+        <td><div class="acoes"><button type="submit" form="u{{ u.id }}">Salvar</button>
+          <form method="post" action="/usuarios/{{ u.id }}/link"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" title="Envia ao e-mail de recuperação um link para definir nova senha">Enviar link de senha</button></form></div></td>
+      </tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Link "Testar" na tela de login</h2>
+    <form class="form" method="post" action="/configuracao/teste">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="check"><input type="checkbox" name="ativo" value="1"{% if cfg.ativo %} checked{% endif %}> Mostrar o link <b>Testar</b> na tela de login (qualquer pessoa pode se cadastrar para testar)</label>
+      <div class="linha">
+        <label>Dias de teste<input type="number" name="dias" value="{{ cfg.dias or '' }}" min="1" max="365" placeholder="sem limite"></label>
+        <label>Quantos acessos (logins)<input type="number" name="max_acessos" value="{{ cfg.max_acessos or '' }}" min="1" max="1000" placeholder="sem limite"></label>
+        <label>Quantas escalas pode baixar<input type="number" name="max_downloads" value="{{ cfg.max_downloads or '' }}" min="1" max="1000" placeholder="sem limite"></label>
+        <label>Papel<select name="papel"><option value="editor"{% if cfg.papel == 'editor' %} selected{% endif %}>Editor</option><option value="consulta"{% if cfg.papel == 'consulta' %} selected{% endif %}>Consulta</option></select></label>
+      </div>
+      <p class="dica">Esses limites valem para quem se cadastrar pelo link; cada um pode ser ajustado depois em "Usuários de teste". Os dias contam a partir do primeiro acesso. Cada CPF/CNPJ e cada e-mail só testam uma vez, e cada computador pode fazer até 3 cadastros por dia.{% if cfg.ativo %} Desligue para fechar o cadastro: quem já se cadastrou continua com o seu teste.{% endif %}</p>
+      <div><button class="primary" type="submit">Salvar</button></div>
+    </form>
+  </section>
+
+  {% set testes = lista | selectattr('teste') | list %}
+  <section>
+    <h2>Usuários de teste</h2>
+    {% if testes %}
+    <div class="scroll"><table class="usuarios">
+      <thead><tr><th>Usuário</th><th>Dias de teste</th><th>Acessos (usados / máximo)</th><th>Escalas baixadas (usadas / máximo)</th><th>Situação</th><th></th></tr></thead>
+      <tbody>
+      {% for u in testes %}<tr>
+        <td><form id="t{{ u.id }}" method="post" action="/usuarios/{{ u.id }}/teste"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
+          <b>{{ u.nome }}</b><br><span class="sub">{{ u.documento_fmt }}</span></td>
+        <td><input type="number" name="dias" value="{{ u.dias or '' }}" form="t{{ u.id }}" min="1" max="365" placeholder="sem limite" aria-label="Dias">
+          <div class="sub">{% if not u.dias %}sem limite{% elif u.expira_fmt %}até {{ u.expira_fmt }}{% else %}começa no 1º acesso{% endif %}</div></td>
+        <td><div class="uso"><span>{{ u.acessos }} /</span><input type="number" name="max_acessos" value="{{ u.max_acessos or '' }}" form="t{{ u.id }}" min="1" max="1000" placeholder="∞" aria-label="Máximo de acessos"></div></td>
+        <td><div class="uso"><span>{{ u.downloads }} /</span><input type="number" name="max_downloads" value="{{ u.max_downloads or '' }}" form="t{{ u.id }}" min="1" max="1000" placeholder="∞" aria-label="Máximo de escalas"></div></td>
+        <td>{% if not u.ativo %}<span class="tag off">Desativado</span>{% else %}<span class="tag {{ u.teste_situacao[1] }}">{{ u.teste_situacao[0] }}</span>{% endif %}</td>
+        <td><div class="acoes">
+          <button type="submit" form="t{{ u.id }}" name="acao" value="salvar">Salvar limites</button>
+          <button type="submit" form="t{{ u.id }}" name="acao" value="zerar" title="Volta acessos, escalas e dias a zero">Zerar uso</button>
+          <button type="submit" form="t{{ u.id }}" name="acao" value="remover" title="Tira os limites: vira usuário comum">Tornar comum</button></div></td>
+      </tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <p class="dica">Campo vazio = sem limite. Acesso = um login. Quando o limite de acessos ou o prazo termina, a pessoa não consegue mais entrar; quando as escalas acabam, ela ainda vê a escala, mas não baixa a planilha.</p>
+    {% else %}<p class="dica">Nenhum usuário de teste. Cadastre um acima marcando "Usuário de teste".</p>{% endif %}
+  </section>
+
+  <section>
+    <h2>Registro de acessos</h2>
+    <div class="scroll"><table class="hist">
+      <thead><tr><th>Quando</th><th>Evento</th><th>Usuário</th><th>Detalhe</th><th>IP</th></tr></thead>
+      <tbody>{% for e in eventos %}<tr><td>{{ e.quando_fmt }}</td><td>{{ e.tipo_txt }}</td><td>{{ e.nome or '—' }}</td><td>{{ e.detalhe or '' }}</td><td>{{ e.ip or '' }}</td></tr>{% else %}<tr><td colspan="5" class="sub">Nenhum evento.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+{% endblock %}

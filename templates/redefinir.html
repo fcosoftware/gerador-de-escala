@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block titulo %}Nova senha · Gerador de Escala de Folga{% endblock %}
+{% block conteudo %}
+  <section class="auth">
+    <h2>Definir nova senha</h2>
+    {% include '_mensagens.html' %}
+    {% if alvo %}
+    <p class="dica">Conta: {{ alvo.nome }} ({{ alvo.documento_fmt }})</p>
+    <form class="form" method="post" action="/redefinir">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="token" value="{{ token }}">
+      <input type="text" name="usuario" value="{{ alvo.documento }}" autocomplete="username" hidden>
+      {% with rotulo_senha='Nova senha' %}{% include '_campos_senha.html' %}{% endwith %}
+      <button class="primary" type="submit">Salvar senha</button>
+    </form>
+    {% else %}
+    <div class="msg bad" role="alert">Link inválido ou expirado. Peça um novo.</div>
+    <div class="links"><a href="/recuperar">Pedir um novo link</a><a href="/login">Voltar para o login</a></div>
+    {% endif %}
+  </section>
+{% endblock %}

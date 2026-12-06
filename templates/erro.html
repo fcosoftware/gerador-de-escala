@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block conteudo %}
+  <section class="auth">
+    <h2>{{ titulo or 'Acesso negado' }}</h2>
+    <div class="msg bad" role="alert">{{ mensagem }}</div>
+    <div class="links"><a href="/">Voltar para a escala</a></div>
+  </section>
+{% endblock %}

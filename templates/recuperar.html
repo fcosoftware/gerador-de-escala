@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block titulo %}Recuperar senha · Gerador de Escala de Folga{% endblock %}
+{% block conteudo %}
+  <section class="auth">
+    <h2>Recuperar senha</h2>
+    <p class="dica">Informe o CPF ou CNPJ cadastrado. Enviaremos um link para o e-mail de recuperação; ele vale por 30 minutos e só pode ser usado uma vez.</p>
+    {% include '_mensagens.html' %}
+    <form class="form" method="post" action="/recuperar">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>CPF ou CNPJ<input name="documento" autocomplete="username" required maxlength="20" autofocus></label>
+      <button class="primary" type="submit">Enviar link</button>
+      <div class="links"><a href="/login">Voltar para o login</a></div>
+    </form>
+  </section>
+{% endblock %}
