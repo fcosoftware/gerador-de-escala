@@ -10,9 +10,10 @@ import secrets
 _N, _R, _P = 2 ** 15, 8, 1
 _MAXMEM = 64 * 1024 * 1024
 
-SENHA_MIN, SENHA_MAX = 8, 128
+SENHA_MIN, SENHA_MAX = 10, 128
 _COMUNS = {'12345678', '123456789', '1234567890', 'senha123', 'senha1234', 'password1', 'qwerty123', 'abc12345',
-           'mudar123', 'admin123', 'escala123', '11111111', '00000000', 'a1b2c3d4'}
+           'mudar123', 'admin123', 'escala123', '11111111', '00000000', 'a1b2c3d4', 'password12', 'senha12345',
+           'qwerty1234', 'abcdefghij', '123456789a'}
 
 
 def hash_senha(senha: str) -> str:

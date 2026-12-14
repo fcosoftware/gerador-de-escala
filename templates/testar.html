@@ -5,14 +5,14 @@
     <h2>Testar o sistema</h2>
     <p class="dica">Cadastre-se para experimentar. O teste inclui: <b>{{ limites }}</b>. Ele acontece uma única vez por CPF/CNPJ e por e-mail: quando acabar, não é possível testar de novo.</p>
     {% include '_mensagens.html' %}
-    <form class="form" method="post" action="/testar">
+    <form class="form" method="post" action="{{ P }}/testar">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label>Nome<input name="nome" value="{{ f.nome or '' }}" autocomplete="name" required maxlength="120" autofocus></label>
       <label>CPF ou CNPJ (usado para entrar)<input name="documento" value="{{ f.documento or '' }}" autocomplete="username" required maxlength="20"></label>
       <label>E-mail (também serve para recuperar a senha)<input type="email" name="email" value="{{ f.email or '' }}" autocomplete="email" required maxlength="254"></label>
       {% include '_campos_senha.html' %}
       <button class="primary" type="submit">Começar o teste</button>
-      <div class="links"><a href="/login">Já tenho cadastro</a></div>
+      <div class="links"><a href="{{ P }}/login">Já tenho cadastro</a></div>
     </form>
   </section>
 {% endblock %}

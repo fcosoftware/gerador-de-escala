@@ -1,0 +1,62 @@
+# Deploy na VPS Hostinger (Docker Manager + Traefik do template). A Hostinger só aceita imagens prontas,
+# então o container baixa o código deste repo (público) a cada início.
+# shortcut: roda como root e segue a branch main; para travar a versão, troque main por um commit/tag.
+# Variáveis: POSTGRES_PASSWORD, DOMINIO, ESCALA_PRIMEIRO_ACESSO_REMOTO (1 só no primeiro acesso)
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: escala
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: escala
+    volumes:
+      - escala_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U escala -d escala"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [interno]
+
+  web:
+    image: python:3.12-slim
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://escala:${POSTGRES_PASSWORD}@db:5432/escala
+      ESCALA_URL: https://${DOMINIO}
+      ESCALA_PROXY: "1"
+      ESCALA_PROXY_IPS: "*"
+      ESCALA_PRIMEIRO_ACESSO_REMOTO: "${ESCALA_PRIMEIRO_ACESSO_REMOTO:-1}"
+      PYTHONUNBUFFERED: "1"
+      PORT: "8000"
+    volumes:
+      - escala_dados:/app/dados
+    command:
+      - sh
+      - -c
+      - |
+        python -c "import urllib.request,zipfile,io;zipfile.ZipFile(io.BytesIO(urllib.request.urlopen('https://github.com/fcosoftware/gerador-de-escala/archive/refs/heads/main.zip').read())).extractall('/tmp/src')" &&
+        cp -r /tmp/src/gerador-de-escala-main/. /app/ &&
+        pip install -q --no-cache-dir -r requirements.txt &&
+        exec uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips='*'
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=escala_interno
+      - traefik.http.routers.escala.rule=Host(`${DOMINIO}`)
+      - traefik.http.routers.escala.entrypoints=websecure
+      - traefik.http.routers.escala.tls.certresolver=letsencrypt
+      - traefik.http.services.escala.loadbalancer.server.port=8000
+    networks: [interno]
+
+volumes:
+  escala_pg:
+  escala_dados:
+
+networks:
+  interno:
+    name: escala_interno

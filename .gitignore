@@ -1,5 +1,30 @@
+# Dados do servidor (banco com usuarios e senhas, sessoes, e-mails gravados)
 dados/
 *.db
+*.db-journal
+*.eml
+
+# Segredos e chaves
+.env
+.env.*
+!.env.example
+!.env.hostinger.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+credentials*.json
+
+# Túnel / binários locais
+cloudflared.exe
+.cloudflared/
+
+# Python
 __pycache__/
 *.pyc
-.env
+.venv/
+venv/
+
+# Sobras
+logo_extraido.png

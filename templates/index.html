@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gerador de Escala de Folga</title>
-<link rel="icon" href="/static/img/logo.png">
+<link rel="icon" href="{{ P }}/static/img/logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/static/css/estilo.css">
+<link rel="stylesheet" href="{{ P }}/static/css/estilo.css">
 <meta name="referrer" content="same-origin">
 <meta name="csrf" content="{{ csrf }}">
 </head>
 <body data-papel="{{ usuario.papel }}">
 <main>
   <header class="hero">
-    <div class="brand"><img class="brand-logo" src="/static/img/logo.png" alt="Logo fcosoftware"><div><p class="eyebrow">GESTÃO DE EQUIPE</p><h1>Gerador de Escala de Folga</h1><p class="sub">Organize jornadas, domingos e folgas em um só lugar.</p></div></div>
+    <div class="brand"><img class="brand-logo" src="{{ P }}/static/img/logo.png" alt="Logo fcosoftware"><div><p class="eyebrow">GESTÃO DE EQUIPE</p><h1>Gerador de Escala de Folga</h1><p class="sub">Organize jornadas, domingos e folgas em um só lugar.</p></div></div>
     {% include '_menu.html' %}
   </header>
 
@@ -37,7 +37,7 @@
     <h2>Funcionários</h2>
     <div class="scroll">
       <table class="emp">
-        <thead><tr><th>Matrícula</th><th title="O período de férias aparece como FÉ na escala e na planilha">Nome e férias (de – até)</th><th>Entrada</th><th>Intervalo</th><th>Saída</th><th title="Horas por dia para fechar as horas semanais">Jornada/dia</th><th>Escala</th><th>Domingo</th><th>Mulher</th><th title="Rodízio de domingo">Rodízio</th><th title="Folga fixa">Fixa</th><th title="Folga extra">Extra</th><th title="Trabalhou o último domingo do mês anterior">Últ. dom.</th><th title="Linha em branco depois">Linha após</th><th></th></tr></thead>
+        <thead><tr><th>Matrícula</th><th title="Ao informar o início das férias, o fim é preenchido com 30 dias corridos. O período aparece como FÉ na escala e na planilha">Nome e férias (de – até)</th><th>Entrada</th><th>Intervalo</th><th>Saída</th><th title="Horas por dia para fechar as horas semanais">Jornada/dia</th><th>Escala</th><th>Domingo</th><th>Mulher</th><th title="Rodízio de domingo">Rodízio</th><th title="Folga fixa">Fixa</th><th title="Folga extra">Extra</th><th title="Trabalhou o último domingo do mês anterior">Últ. dom.</th><th title="Linha em branco depois">Linha após</th><th></th></tr></thead>
         <tbody id="emps"></tbody>
       </table>
     </div>
@@ -55,14 +55,18 @@
       <button id="p2" type="button">2 · Definir folgas fixas</button>
       <button id="p3" type="button">3 · Definir folgas extras</button>
       <button id="pall" type="button" class="primary">Gerar tudo</button>
-      <button id="antcomb" type="button" title="Volta para a combinação anterior">◀</button><span id="comb" class="sub" style="align-self:center">Combinação 1</span><button id="outra" type="button" title="Gera outra escala válida e equilibrada">Outra combinação ▶</button>
       <button id="limpar" type="button">Limpar</button>
       <label>Próximos meses<select id="nmeses"><option>1</option><option>2</option><option selected>3</option><option>6</option><option>12</option></select></label>
       <button id="seguintes" type="button" title="Continua a escala deste mês nos meses seguintes: mesmas folgas fixas e extras, rodízio de domingo de onde parou">Gerar próximos meses</button>
+      <button id="salvar" type="button" title="Grava os funcionários da tela e a escala deste mês; a tela permanece igual">Salvar escala</button>
+      <label>Escalas salvas<select id="salvas" title="Selecione para exibir os funcionários e a grade gravados"></select></label>
+      <button id="abrir" type="button" title="Exibe na tela os funcionários e a escala selecionados">Abrir</button>
+      <button id="apagar-salva" type="button" title="Remove da lista a escala selecionada">Remover salva</button>
+      <button id="limpar-salvas" type="button" title="Remove todas as escalas da lista Escalas salvas">Limpar salvas</button>
       <button id="baixar" type="button" disabled>Baixar planilha (.xlsx)</button>
       <span id="status" role="status" class="sub" style="align-self:center"></span>
     </div>
-    <p class="sub" style="margin-top:8px">Escolha “Todos” ou um colaborador e rode as etapas na ordem. Também dá para escolher a folga fixa e a extra de cada pessoa na tabela acima.</p>
+    <p class="sub" style="margin-top:8px">Preencha <b>Funcionários</b> e clique em <b>Salvar escala</b>: se a grade ainda não existir, o sistema gera e grava; o mês aparece em <b>Escalas salvas</b> e a tela permanece. Em <b>Escalas salvas</b>, escolha um mês e use <b>Abrir</b> para exibir de novo. <b>Remover salva</b> tira só o mês selecionado; <b>Limpar salvas</b> esvazia a lista toda (a tela atual não muda). <b>Gerar próximos meses</b> parte do mês aberto e mantém folgas fixas, extras e o rodízio de domingo.</p>
   </section>
 
   <section>
@@ -86,7 +90,7 @@
       <li><b>Etapa 2, folga fixa:</b> um dia útil que se repete toda semana. A semana vai de segunda a domingo ou de domingo a sábado, conforme o parâmetro “Início da semana”, e as folgas de cada semana ficam dentro dela. Vale para 6 por 1 que trabalha domingo, para 5 por 2 que folga domingo (domingo + fixa) e para 5 por 2 que trabalha domingo (fixa + extra). 6 por 1 que folga domingo não precisa. O que você já escolheu na tabela é mantido; as etapas e o Gerar tudo só preenchem o que estiver em branco.</li>
       <li><b>Etapa 3, folga extra:</b> segundo dia útil do 5 por 2 que trabalha domingo, escolhido para a escala ficar válida e o número de pessoas por dia equilibrado. A extra vale na semana cujo domingo é de trabalho (o domingo do fim na semana de segunda a domingo; o do início na semana de domingo a sábado). Na semana com domingo de folga não há extra, porque o domingo de folga ocupa o lugar dela. Assim o 5 por 2 que trabalha domingo fecha toda semana com 2 folgas. Exceção: com a fixa colada no domingo da semana (sábado, na semana de segunda a domingo; segunda, na de domingo a sábado), na semana com domingo de folga esse dia trabalha e a folga vai para a outra ponta da semana (segunda ou sábado, marcada como extra), para ninguém passar de 5 dias seguidos. Quem folga todo domingo não usa a extra. No 6 por 1 que trabalha domingo, o domingo de folga já é o extra e a etapa 3 não é necessária.</li>
       <li><b>Limite de dias seguidos:</b> no 6 por 1 ninguém trabalha mais de 6 dias direto; no 5 por 2, mais de 5. O “Gerar tudo” escolhe a folga fixa e a extra respeitando esse limite e, se não houver combinação possível (ou se uma escolha manual quebrar a regra), mostra o aviso em vermelho acima da grade.</li>
-      <li><b>Combinações:</b> o “Gerar tudo” testa 200 combinações (ordem das pessoas, dia de folga fixa e extra, início do rodízio de domingo), descarta as que quebram alguma regra e fica com a que deixa o número de pessoas de folga por dia mais igual. “Outra combinação ▶” gera outra escala válida e equilibrada; “◀” volta para a anterior. O número da combinação fica salvo e todos veem a mesma escala. Fixa e extra escolhidas à mão na tabela são mantidas.</li>
+      <li><b>Combinações:</b> o “Gerar tudo” testa 200 combinações (ordem das pessoas, dia de folga fixa e extra, início do rodízio de domingo), descarta as que quebram alguma regra e fica com a que deixa o número de pessoas de folga por dia mais igual. O número da combinação fica salvo e todos veem a mesma escala. Fixa e extra escolhidas à mão na tabela são mantidas.</li>
       <li><b>Base legal:</b> repouso semanal de 24h, preferencialmente no domingo (CLT art. 67; CF art. 7º, XV), dado até o 7º dia: nunca mais de 6 dias seguidos (OJ 410 do TST). No comércio, a folga cai no domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º, parágrafo único), daí o rodízio 2 por 1; para mulheres, revezamento quinzenal (CLT art. 386), daí o 1 por 1. O 5 por 2 com 44h (8h48 por dia) depende de acordo de compensação (CLT art. 59, §2º). No 6 por 1 que trabalha domingo, a semana do domingo de folga tem 2 folgas (domingo + fixa): sem a fixa, a pessoa passaria de 6 dias seguidos.</li>
       <li><b>Virada de mês:</b> a escala continua do mês anterior. O app guarda o histórico de folgas de cada colaborador mês a mês e usa o do mês anterior (ou a escala salva desse mês). No primeiro mês, sem histórico, marque em “Trabalhou último dom.” quem trabalhou o último domingo. O quadro “Fim de (mês anterior)” abaixo da escala mostra quem trabalhou o último domingo e leva para o mês novo: a folga fixa e a extra de cada pessoa (enquanto continuarem válidas), o ponto do rodízio de domingo, os dias seguidos já trabalhados no fim do mês e as folgas da semana que atravessa os dois meses. Assim ninguém passa do limite de dias seguidos nem fica sem folga na semana da virada. Se você mudar o mês anterior depois, clique em “Gerar tudo” para o mês novo acompanhar. Férias e feriados não são considerados.</li>
     </ul>
@@ -94,6 +98,6 @@
 
 </main>
 
-<script src="/static/js/app.js"></script>
+<script src="{{ P }}/static/js/app.js?v={{ js_ver }}"></script>
 </body>
 </html>

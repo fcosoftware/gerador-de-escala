@@ -6,7 +6,7 @@
     {% include '_mensagens.html' %}
     {% if alvo %}
     <p class="dica">Conta: {{ alvo.nome }} ({{ alvo.documento_fmt }})</p>
-    <form class="form" method="post" action="/redefinir">
+    <form class="form" method="post" action="{{ P }}/redefinir">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="token" value="{{ token }}">
       <input type="text" name="usuario" value="{{ alvo.documento }}" autocomplete="username" hidden>
@@ -15,7 +15,7 @@
     </form>
     {% else %}
     <div class="msg bad" role="alert">Link inválido ou expirado. Peça um novo.</div>
-    <div class="links"><a href="/recuperar">Pedir um novo link</a><a href="/login">Voltar para o login</a></div>
+    <div class="links"><a href="{{ P }}/recuperar">Pedir um novo link</a><a href="{{ P }}/login">Voltar para o login</a></div>
     {% endif %}
   </section>
 {% endblock %}

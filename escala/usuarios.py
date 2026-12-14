@@ -1,17 +1,16 @@
-"""Usuários, sessões, recuperação de senha e registro de eventos (SQLite)."""
+"""Usuários, sessões, recuperação de senha e registro de eventos (PostgreSQL ou SQLite)."""
 from __future__ import annotations
 
 import json
-import sqlite3
-import threading
 import time
 from datetime import datetime
 from pathlib import Path
 
+from .db import Banco
 from .seguranca import (HASH_FALSO, formata_documento, hash_senha, hash_token, normaliza_documento, normaliza_email,
                         novo_token, problemas_senha, verifica_senha)
 
-PAPEIS = {'admin': 'Administrador', 'editor': 'Editor', 'consulta': 'Consulta'}
+PAPEIS = {'admin': 'Administrador', 'editor': 'Edição', 'consulta': 'Consulta'}
 MAX_FALHAS = 5                 # senhas erradas seguidas antes de bloquear a conta
 BLOQUEIO = 15 * 60             # tempo de bloqueio da conta (s)
 SESSAO_INATIVA = 2 * 3600      # sessão expira após 2 h sem uso
@@ -23,11 +22,16 @@ ERRO_LOGIN = 'CPF/CNPJ ou senha inválidos.'
 
 # Usuário de teste: o administrador limita os dias (contados a partir do 1º acesso), os acessos (logins)
 # e as escalas (planilhas) que a pessoa pode baixar. Campo vazio = sem limite.
-COLUNAS_TESTE = (
-    ('teste', 'INTEGER NOT NULL DEFAULT 0'), ('dias', 'INTEGER'), ('max_acessos', 'INTEGER'),
-    ('max_downloads', 'INTEGER'), ('acessos', 'INTEGER NOT NULL DEFAULT 0'),
-    ('downloads', 'INTEGER NOT NULL DEFAULT 0'), ('primeiro_acesso_em', 'REAL'))
 LIMITES = (('dias', 'Dias de teste', 365), ('max_acessos', 'Acessos', 1000), ('max_downloads', 'Escalas baixadas', 1000))
+
+
+def _colunas_teste(dialect: str) -> tuple[tuple[str, str], ...]:
+    real = 'DOUBLE PRECISION' if dialect == 'postgres' else 'REAL'
+    return (
+        ('teste', 'INTEGER NOT NULL DEFAULT 0'), ('dias', 'INTEGER'), ('max_acessos', 'INTEGER'),
+        ('max_downloads', 'INTEGER'), ('acessos', 'INTEGER NOT NULL DEFAULT 0'),
+        ('downloads', 'INTEGER NOT NULL DEFAULT 0'), ('primeiro_acesso_em', real),
+    )
 
 
 class ErroCadastro(ValueError):
@@ -60,47 +64,62 @@ def limites_teste(dias=None, max_acessos=None, max_downloads=None) -> dict:
 
 
 class Usuarios:
-    def __init__(self, caminho: str | Path):
-        Path(caminho).parent.mkdir(parents=True, exist_ok=True)
-        self._con = sqlite3.connect(str(caminho), check_same_thread=False)
-        self._con.row_factory = sqlite3.Row
-        self._lock = threading.Lock()
-        self._con.executescript('''
-            CREATE TABLE IF NOT EXISTS usuarios (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, documento TEXT NOT NULL UNIQUE,
+    def __init__(self, destino: str | Path):
+        self._db = Banco(destino)
+        self._lock = self._db.lock
+        real = 'DOUBLE PRECISION' if self._db.postgres else 'REAL'
+        pk = 'SERIAL PRIMARY KEY' if self._db.postgres else 'INTEGER PRIMARY KEY AUTOINCREMENT'
+        self._db.executa_varios([
+            f'''CREATE TABLE IF NOT EXISTS usuarios (
+                id {pk}, nome TEXT NOT NULL, documento TEXT NOT NULL UNIQUE,
                 tipo TEXT NOT NULL, email TEXT NOT NULL, senha TEXT NOT NULL, papel TEXT NOT NULL,
-                ativo INTEGER NOT NULL DEFAULT 1, falhas INTEGER NOT NULL DEFAULT 0, bloqueado_ate REAL NOT NULL DEFAULT 0,
-                criado_em REAL NOT NULL, senha_em REAL NOT NULL);
-            CREATE TABLE IF NOT EXISTS sessoes (
-                token_hash TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-                csrf TEXT NOT NULL, criada_em REAL NOT NULL, ultimo_uso REAL NOT NULL, ip TEXT);
-            CREATE TABLE IF NOT EXISTS recuperacoes (
-                token_hash TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-                expira_em REAL NOT NULL, usado INTEGER NOT NULL DEFAULT 0);
-            CREATE TABLE IF NOT EXISTS configuracoes (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS eventos (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, quando REAL NOT NULL, usuario_id INTEGER, tipo TEXT NOT NULL,
-                detalhe TEXT, ip TEXT);
-        ''')
+                ativo INTEGER NOT NULL DEFAULT 1, falhas INTEGER NOT NULL DEFAULT 0,
+                bloqueado_ate {real} NOT NULL DEFAULT 0,
+                criado_em {real} NOT NULL, senha_em {real} NOT NULL)''',
+            f'''CREATE TABLE IF NOT EXISTS sessoes (
+                token_hash TEXT PRIMARY KEY,
+                usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                csrf TEXT NOT NULL, criada_em {real} NOT NULL, ultimo_uso {real} NOT NULL, ip TEXT)''',
+            f'''CREATE TABLE IF NOT EXISTS recuperacoes (
+                token_hash TEXT PRIMARY KEY,
+                usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                expira_em {real} NOT NULL, usado INTEGER NOT NULL DEFAULT 0)''',
+            '''CREATE TABLE IF NOT EXISTS configuracoes (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)''',
+            f'''CREATE TABLE IF NOT EXISTS eventos (
+                id {pk}, quando {real} NOT NULL, usuario_id INTEGER, tipo TEXT NOT NULL,
+                detalhe TEXT, ip TEXT)''',
+        ])
         # bancos criados antes do usuário de teste ganham as colunas novas
-        existentes = {r['name'] for r in self._con.execute('PRAGMA table_info(usuarios)')}
-        for nome, ddl in COLUNAS_TESTE:
+        existentes = self._colunas_tabela('usuarios')
+        for nome, ddl in _colunas_teste(self._db.dialect):
             if nome not in existentes:
-                self._con.execute(f'ALTER TABLE usuarios ADD COLUMN {nome} {ddl}')
-        self._con.commit()
+                with self._lock:
+                    self._db.execute(f'ALTER TABLE usuarios ADD COLUMN {nome} {ddl}')
+                    self._db.commit()
         self.limpa_expirados()
+
+    def _colunas_tabela(self, tabela: str) -> set[str]:
+        with self._lock:
+            if self._db.postgres:
+                rows = self._db.execute(
+                    'SELECT column_name AS name FROM information_schema.columns '
+                    'WHERE table_schema = current_schema() AND table_name = ?',
+                    (tabela,)).fetchall()
+            else:
+                rows = self._db.execute(f'PRAGMA table_info({tabela})').fetchall()
+        return {r['name'] for r in rows}
 
     # ---------- utilitários ----------
     def _exec(self, sql, args=()):
         with self._lock:
-            cur = self._con.execute(sql, args)
-            self._con.commit()
+            cur = self._db.execute(sql, args)
+            self._db.commit()
             return cur
 
     def _um(self, sql, args=()):
         with self._lock:
-            r = self._con.execute(sql, args).fetchone()
-        return dict(r) if r else None
+            r = self._db.execute(sql, args).fetchone()
+        return self._db.as_dict(r)
 
     def registrar(self, tipo: str, usuario_id=None, detalhe: str = '', ip: str = '') -> None:
         self._exec('INSERT INTO eventos (quando, usuario_id, tipo, detalhe, ip) VALUES (?, ?, ?, ?, ?)',
@@ -108,7 +127,7 @@ class Usuarios:
 
     def eventos(self, limite: int = 30) -> list[dict]:
         with self._lock:
-            rows = self._con.execute(
+            rows = self._db.execute(
                 'SELECT e.*, u.nome FROM eventos e LEFT JOIN usuarios u ON u.id = e.usuario_id '
                 'ORDER BY e.id DESC LIMIT ?', (limite,)).fetchall()
         return [dict(r) for r in rows]
@@ -164,7 +183,7 @@ class Usuarios:
 
     def listar(self) -> list[dict]:
         with self._lock:
-            rows = self._con.execute('SELECT * FROM usuarios ORDER BY nome COLLATE NOCASE').fetchall()
+            rows = self._db.execute('SELECT * FROM usuarios ORDER BY LOWER(nome)').fetchall()
         return [self.publico(dict(r)) for r in rows]
 
     def criar(self, nome: str, documento: str, email: str, senha: str | None, papel: str,
@@ -201,20 +220,23 @@ class Usuarios:
         guardada = hash_senha(senha) if senha is not None else '!'  # '!' nunca confere com nenhuma senha
         agora = time.time()
         with self._lock:
-            if primeiro and self._con.execute('SELECT 1 FROM usuarios LIMIT 1').fetchone():
+            if primeiro and self._db.execute('SELECT 1 AS x FROM usuarios LIMIT 1').fetchone():
                 raise ErroCadastro('O primeiro acesso já foi configurado.')
-            if self._con.execute('SELECT 1 FROM usuarios WHERE documento = ?', (doc,)).fetchone():
+            if self._db.execute('SELECT 1 AS x FROM usuarios WHERE documento = ?', (doc,)).fetchone():
                 raise ErroCadastro(f'Já existe um cadastro com este {tipo}.' if email_unico
                                    else f'Já existe um usuário com este {tipo}.')
-            if email_unico and self._con.execute('SELECT 1 FROM usuarios WHERE lower(email) = ?', (email,)).fetchone():
+            if email_unico and self._db.execute(
+                    'SELECT 1 AS x FROM usuarios WHERE lower(email) = ?', (email,)).fetchone():
                 raise ErroCadastro('Já existe um cadastro com este e-mail.')
-            cur = self._con.execute(
+            cur = self._db.execute(
                 'INSERT INTO usuarios (nome, documento, tipo, email, senha, papel, criado_em, senha_em, '
-                'teste, dias, max_acessos, max_downloads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'teste, dias, max_acessos, max_downloads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+                'RETURNING id',
                 (nome, doc, tipo, email, guardada, papel, agora, agora, int(lim is not None),
                  *(lim[k] if lim else None for k in ('dias', 'max_acessos', 'max_downloads'))))
-            self._con.commit()
-        return self.obter(cur.lastrowid)
+            uid = dict(cur.fetchone())['id']
+            self._db.commit()
+        return self.obter(uid)
 
     def _admins_ativos(self) -> int:
         return self._um("SELECT COUNT(*) AS n FROM usuarios WHERE papel = 'admin' AND ativo = 1")['n']
@@ -247,6 +269,21 @@ class Usuarios:
             self.encerra_sessoes(uid)  # mudou o acesso: a pessoa entra de novo
         return self.obter(uid)
 
+    def remover(self, uid: int, *, por: int) -> dict:
+        """Apaga o usuário de vez (sessões e links caem com ON DELETE CASCADE). Não remove o último admin."""
+        u = self._um('SELECT * FROM usuarios WHERE id = ?', (uid,))
+        if not u:
+            raise ErroCadastro('Usuário não encontrado.')
+        if uid == por:
+            raise ErroCadastro('Você não pode remover a sua própria conta.')
+        if u['papel'] == 'admin' and u['ativo'] and self._admins_ativos() <= 1:
+            raise ErroCadastro('É preciso manter pelo menos um administrador ativo.')
+        publico = self.publico(u)
+        self.encerra_sessoes(uid)
+        self._exec('DELETE FROM recuperacoes WHERE usuario_id = ?', (uid,))
+        self._exec('DELETE FROM usuarios WHERE id = ?', (uid,))
+        return publico
+
     # ---------- cadastro de teste aberto na tela de login ----------
     def teste_publico(self) -> dict:
         """Configuração do botão "Testar" do login: {ativo, dias, max_acessos, max_downloads, papel}."""
@@ -260,7 +297,7 @@ class Usuarios:
         """Guarda os limites que todo cadastro de teste da tela de login recebe. Ligado, exige pelo menos um limite."""
         erros = []
         if papel not in ('editor', 'consulta'):
-            erros.append('O usuário de teste pode ser Editor ou Consulta.')
+            erros.append('O usuário de teste pode ser Edição ou Consulta.')
         lim = {'dias': None, 'max_acessos': None, 'max_downloads': None}
         if ativo or any(str(v or '').strip() for v in (dias, max_acessos, max_downloads)):
             try:
@@ -287,16 +324,25 @@ class Usuarios:
 
     # ---------- usuário de teste ----------
     def definir_teste(self, uid: int, acao: str, campos: dict | None = None) -> dict:
-        """acao: 'salvar' (novos limites), 'zerar' (recomeça acessos, escalas e dias) ou 'remover' (vira usuário comum)."""
+        """acao: 'salvar' (novos limites), 'zerar'/'renovar' (reabre o teste) ou 'remover' (vira usuário comum).
+
+        renovar: grava os limites do formulário e zera uso/prazo — para quando o período ou os acessos expiraram.
+        """
         u = self._um('SELECT * FROM usuarios WHERE id = ?', (uid,))
         if not u:
             raise ErroCadastro('Usuário não encontrado.')
-        if acao == 'salvar':
+        if acao in ('salvar', 'renovar'):
             if u['papel'] == 'admin':
                 raise ErroCadastro('Usuário de teste não pode ser administrador.')
             lim = limites_teste(**(campos or {}))
-            self._exec('UPDATE usuarios SET teste = 1, dias = ?, max_acessos = ?, max_downloads = ? WHERE id = ?',
-                       (lim['dias'], lim['max_acessos'], lim['max_downloads'], uid))
+            if acao == 'renovar':
+                self._exec(
+                    'UPDATE usuarios SET teste = 1, dias = ?, max_acessos = ?, max_downloads = ?, '
+                    'acessos = 0, downloads = 0, primeiro_acesso_em = NULL WHERE id = ?',
+                    (lim['dias'], lim['max_acessos'], lim['max_downloads'], uid))
+            else:
+                self._exec('UPDATE usuarios SET teste = 1, dias = ?, max_acessos = ?, max_downloads = ? WHERE id = ?',
+                           (lim['dias'], lim['max_acessos'], lim['max_downloads'], uid))
         elif acao in ('zerar', 'remover') and u['teste']:
             self._exec('UPDATE usuarios SET acessos = 0, downloads = 0, primeiro_acesso_em = NULL WHERE id = ?', (uid,))
             if acao == 'remover':
@@ -314,7 +360,9 @@ class Usuarios:
 
     def devolve_download(self, uid: int) -> None:
         """Desfaz a contagem quando a planilha não chegou a ser gerada."""
-        self._exec('UPDATE usuarios SET downloads = MAX(0, downloads - 1) WHERE id = ?', (uid,))
+        # SQLite: MAX(a,b); PostgreSQL: GREATEST(a,b)
+        expr = 'GREATEST(0, downloads - 1)' if self._db.postgres else 'MAX(0, downloads - 1)'
+        self._exec(f'UPDATE usuarios SET downloads = {expr} WHERE id = ?', (uid,))
 
     def atualizar_email(self, uid: int, senha_atual: str, email: str) -> dict:
         u = self._um('SELECT * FROM usuarios WHERE id = ?', (uid,))
@@ -385,6 +433,8 @@ class Usuarios:
         return self.publico(self._um('SELECT * FROM usuarios WHERE id = ?', (u['id'],)))
 
     def criar_sessao(self, uid: int, ip: str = '') -> str:
+        """Cria sessão nova e encerra as anteriores: cookie roubado de login antigo deixa de valer."""
+        self.encerra_sessoes(uid)
         token, agora = novo_token(), time.time()
         self._exec('INSERT INTO sessoes (token_hash, usuario_id, csrf, criada_em, ultimo_uso, ip) VALUES (?, ?, ?, ?, ?, ?)',
                    (hash_token(token), uid, novo_token(), agora, agora, ip))

@@ -5,7 +5,7 @@
     <h2>Primeiro acesso</h2>
     <p class="dica">Crie a conta do administrador. Depois ele cadastra os demais usuários em “Usuários”.</p>
     {% include '_mensagens.html' %}
-    <form class="form" method="post" action="/primeiro-acesso">
+    <form class="form" method="post" action="{{ P }}/primeiro-acesso">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label>Nome<input name="nome" value="{{ f.nome or '' }}" autocomplete="name" required maxlength="120" autofocus></label>
       <label>CPF ou CNPJ (usado para entrar)<input name="documento" value="{{ f.documento or '' }}" autocomplete="username" required maxlength="20"></label>

@@ -1,0 +1,38 @@
+# Uso local próximo da hospedagem:
+#   docker compose up --build
+# App: http://localhost:8000  |  Postgres: localhost:5433
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: escala
+      POSTGRES_PASSWORD: escala
+      POSTGRES_DB: escala
+    ports:
+      # só localhost: não exponha o Postgres na rede/internet
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - escala_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U escala -d escala"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://escala:escala@db:5432/escala
+      ESCALA_URL: http://localhost:8000
+      # ligue só no 1º bootstrap do admin; depois deixe "0"
+      ESCALA_PRIMEIRO_ACESSO_REMOTO: "0"
+      ESCALA_PROXY: "0"
+      PORT: "8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  escala_pg:

@@ -14,10 +14,11 @@ const ui = () => ({ano: +$('ano').value, mes: +$('mes').value, alvo: $('alvo').v
 
 const CSRF = document.querySelector('meta[name=csrf]')?.content || '';
 // sessão expirada ou encerrada: volta para o login
-const checaSessao = r => { if (r.status === 401) { location.href = '/login'; throw new Error('sessão expirada'); } return r; };
+const P = new URL(document.currentScript.src).pathname.replace(/\/static\/js\/.*$/, '');
+const checaSessao = r => { if (r.status === 401) { location.href = P + '/login'; throw new Error('sessão expirada'); } return r; };
 
 async function post(corpo) {
-  const r = checaSessao(await fetch('/api/acao', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CSRF},
+  const r = checaSessao(await fetch(P + '/api/acao', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CSRF},
                                                   body: JSON.stringify(corpo)}));
   const v = await r.json();
   if (!r.ok) throw new Error(v.erro || r.statusText);
@@ -68,11 +69,28 @@ function aplica(v) {
   $('alvo').innerHTML = v.alvo_opcoes.map(([val, t]) => `<option value="${val}">${esc(t)}</option>`).join('');
   $('alvo').value = v.alvo;
   $('todos').value = v.todos; $('todosrod').value = v.todosrod;
-  $('comb').textContent = v.comb;
+  if ($('comb')) $('comb').textContent = v.comb;
   $('avisos').innerHTML = v.avisos_html;
   $('out').innerHTML = v.grade_html;
   if (v.hist) { $('histtit').textContent = v.hist.titulo; $('histsub').textContent = v.hist.sub; $('histb').innerHTML = v.hist.html; }
   $('baixar').disabled = !v.baixar;
+  const salvas = v.salvas || [];
+  const atual = salvas.find(s => s.atual);
+  const sel = $('salvas'), btnSalvar = $('salvar'), btnAbrir = $('abrir');
+  if (sel) {
+    // evita disparar onchange ao remontar a lista depois de Salvar
+    const onSalvas = sel.onchange; sel.onchange = null;
+    sel.innerHTML = salvas.length
+      ? salvas.map(s => `<option value="${esc(s.valor)}"${s.atual ? ' selected' : ''}>${esc(s.rotulo)}${s.atual ? ' (aberta)' : ''}</option>`).join('')
+      : '<option value="">Nenhuma escala salva — clique em Salvar escala</option>';
+    if (atual) sel.value = atual.valor;
+    sel.onchange = onSalvas;
+  }
+  if (btnAbrir) btnAbrir.disabled = !salvas.length;
+  const btnApagar = $('apagar-salva'), btnLimparSalvas = $('limpar-salvas');
+  if (btnApagar) btnApagar.disabled = !salvas.length;
+  if (btnLimparSalvas) btnLimparSalvas.disabled = !salvas.length;
+  if (btnSalvar) btnSalvar.disabled = false;  // sempre clicável
   if (v.status != null) $('status').textContent = v.status;
   $('mes').value = v.mes; setSeLivre($('ano'), v.ano);
   setSeLivre($('setor'), v.cfg.setor); $('horas').value = v.cfg.horas; $('intgeral').value = v.cfg.int; $('semana').value = v.cfg.semana;
@@ -84,11 +102,10 @@ function aplica(v) {
   aplicaPapel();
 }
 
-// acesso: admin (tudo), editor (escala e folgas), consulta (só ver e baixar)
-const ADM = '#setor,#semana,#horas,#intgeral,#todos,#add,[data-k=nome],[data-k=mat],[data-k=ent],[data-k=int],[data-k=sai],[data-k=sep],[data-del]';
+// Administrador e Edição: cadastrar/editar a escala; Consulta: só ver e baixar
 function aplicaPapel() {
-  if (papel === 'admin') return;
-  document.querySelectorAll(papel === 'consulta' ? 'main input,main select,main button' : 'main ' + ADM.split(',').join(',main '))
+  if (papel === 'admin' || papel === 'editor') return;
+  document.querySelectorAll('main input,main select,main button')
     .forEach(el => { if (el.id !== 'baixar') el.disabled = true; });
 }
 
@@ -128,10 +145,33 @@ $('p1').onclick = () => acao('passo', {passos: [1]});
 $('p2').onclick = () => acao('passo', {passos: [2]});
 $('p3').onclick = () => acao('passo', {passos: [3]});
 $('pall').onclick = () => acao('passo', {passos: [1, 2, 3]}, true);
-$('outra').onclick = () => acao('outra', {dir: 1}, true);
-$('antcomb').onclick = () => acao('outra', {dir: -1}, true);
 $('limpar').onclick = () => acao('limpar');
 $('seguintes').onclick = () => acao('seguintes', {n: +$('nmeses').value}, true);
+$('salvar').onclick = () => {
+  $('status').textContent = 'Salvando…';
+  acao('salvar');
+};
+function abrirSalva() {
+  const [a, m] = ($('salvas').value || '').split('-').map(Number);
+  if (!Number.isFinite(a) || !Number.isFinite(m)) return $('status').textContent = 'Escolha uma escala salva.';
+  $('status').textContent = 'Abrindo escala salva…';
+  acao('abrir', {ano: a, mes: m}, true);  // restaura Funcionários + grade gravados
+}
+$('abrir').onclick = abrirSalva;
+$('salvas').onchange = abrirSalva;  // selecionar já exibe em Funcionários e na grade
+$('apagar-salva').onclick = () => {
+  const [a, m] = ($('salvas').value || '').split('-').map(Number);
+  if (!Number.isFinite(a) || !Number.isFinite(m)) return $('status').textContent = 'Escolha uma escala salva para remover.';
+  if (!confirm(`Remover a escala salva de ${MESES[m]} ${a} da lista? A tela atual não muda.`)) return;
+  $('status').textContent = 'Removendo…';
+  acao('apagar_salva', {ano: a, mes: m});
+};
+$('limpar-salvas').onclick = () => {
+  if (!$('salvas').value) return $('status').textContent = 'Não há escalas salvas para limpar.';
+  if (!confirm('Remover TODAS as escalas da lista “Escalas salvas”? A tela atual não muda.')) return;
+  $('status').textContent = 'Limpando…';
+  acao('apagar_salva', {todas: 1});
+};
 $('mes').onchange = () => acao('mes', {}, true);
 $('ano').onchange = () => acao('mes', {}, true);
 for (const campo of ['setor', 'semana', 'horas', 'intgeral'])
@@ -148,7 +188,11 @@ $('baixar').onclick = () => {
     const st = t => { $('status').textContent = t; };
     try {
       st('Gerando planilha…');
-      const r = checaSessao(await fetch(`/api/planilha?ano=${+$('ano').value}&mes=${+$('mes').value}`));
+      const r = checaSessao(await fetch(P + '/api/planilha', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CSRF},
+        body: JSON.stringify({ano: +$('ano').value, mes: +$('mes').value}),
+      }));
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || r.statusText);
       const resta = r.headers.get('X-Escalas-Restantes'), el = $('t-escalas');
       if (resta !== null && el) el.textContent = resta;
@@ -167,7 +211,7 @@ setInterval(async () => {
   const a = document.activeElement;
   if (a && a.matches && a.matches('main input:not([type=checkbox]), main select')) return;
   try {
-    const v = await checaSessao(await fetch('/api/versao')).json();
+    const v = await checaSessao(await fetch(P + '/api/versao')).json();
     if (v.versao !== versao) acao('ver');
   } catch (e) {}
 }, 5000);

@@ -1,0 +1,68 @@
+# Produção na Hostinger VPS (Docker Manager + Traefik).
+# 1) Suba o template Traefik no painel (rede externa: traefik-proxy).
+# 2) Copie este arquivo, preencha o .env (veja .env.hostinger.example).
+# 3) Deploy pelo Docker Manager ou: docker compose -f docker-compose.hostinger.yml --env-file .env up -d --build
+#
+# NÃO publique a porta 8000 no host — só o Traefik fala com a internet (80/443).
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: escala
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: escala
+    volumes:
+      - escala_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U escala -d escala"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - interno
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://escala:${POSTGRES_PASSWORD}@db:5432/escala
+      ESCALA_URL: https://${DOMINIO}
+      ESCALA_PROXY: "1"
+      # Traefik reescreve X-Forwarded-*; app NÃO deve expor 8000 no host
+      ESCALA_PROXY_IPS: "*"
+      ESCALA_PRIMEIRO_ACESSO_REMOTO: "${ESCALA_PRIMEIRO_ACESSO_REMOTO:-1}"
+      PORT: "8000"
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USUARIO: ${SMTP_USUARIO:-}
+      SMTP_SENHA: ${SMTP_SENHA:-}
+      SMTP_REMETENTE: ${SMTP_REMETENTE:-}
+    # sem "ports:" — só Traefik alcança o container
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-proxy
+      - traefik.http.routers.escala.rule=Host(`${DOMINIO}`)
+      - traefik.http.routers.escala.entrypoints=websecure
+      - traefik.http.routers.escala.tls.certresolver=letsencrypt
+      - traefik.http.routers.escala-http.rule=Host(`${DOMINIO}`)
+      - traefik.http.routers.escala-http.entrypoints=web
+      - traefik.http.routers.escala-http.middlewares=escala-https-redirect
+      - traefik.http.middlewares.escala-https-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.escala-https-redirect.redirectscheme.permanent=true
+      - traefik.http.services.escala.loadbalancer.server.port=8000
+    networks:
+      - interno
+      - traefik-proxy
+
+volumes:
+  escala_pg:
+
+networks:
+  interno:
+  traefik-proxy:
+    external: true
